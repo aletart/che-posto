@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jarvis: che posto è quello?</title>
+<meta name="claude:search" content="Punta il telefono verso un paese o una chiesa in lontananza e legge nome, tipo e distanza, con mappa e linea di vista. Mirino con fotocamera, foto con posizione, oppure inserimento a mano. Stile cruscotto scuro e oro, sul genere di PeakFinder per borghi e chiese.">
+<style>
+:root { --vuoto:#030912; --vetro:#0a1826; --riga:#1b3a55; --ghiaccio:#86dcff; --oro:#ffc163; --chiaro:#eef6ff; --velato:#9db6cf; --allarme:#ff9080; }
+* { box-sizing: border-box; }
+html { background: var(--vuoto); color-scheme: dark; }
+body { margin: 0 auto; max-width: 560px; color: var(--chiaro); font: 16px/1.45 system-ui, -apple-system, sans-serif;
+  padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 28px); }
+header p { margin: 0; color: var(--oro); font-size: 12px; letter-spacing: .28em; }
+h1 { margin: 2px 0 12px; font-size: 24px; font-weight: 600; }
+h2 { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--ghiaccio); margin: 0 0 8px; font-weight: 600; }
+button, select, input { font: inherit; color: inherit; }
+button { background: var(--vetro); border: 1px solid var(--riga); border-radius: 10px; padding: 10px 14px; min-height: 44px; cursor: pointer; }
+button.forte { background: var(--oro); border-color: var(--oro); color: #1a1003; font-weight: 700; }
+button[aria-pressed="true"] { border-color: var(--oro); color: var(--oro); }
+a { color: var(--ghiaccio); }
+.fila { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pari > button { flex: 1; padding-inline: 6px; }
+section { margin-top: 14px; }
+.scheda { background: var(--vetro); border: 1px solid var(--riga); border-radius: 14px; padding: 12px; }
+#palco { position: relative; margin-top: 10px; background: #000; border: 1px solid var(--riga); border-radius: 14px; overflow: hidden; min-height: 190px; }
+#palco video, #palco canvas { display: block; width: 100%; height: auto; }
+#mirino { position: absolute; inset: 0; pointer-events: none; }
+#mirino::before, #mirino::after { content: ""; position: absolute; background: var(--oro); }
+#mirino::before { left: 50%; top: calc(50% - 34px); width: 1.5px; height: 68px; }
+#mirino::after { top: 50%; left: calc(50% - 34px); height: 1.5px; width: 68px; }
+#tocco { position: absolute; width: 34px; height: 34px; margin: -17px; border: 2px solid var(--ghiaccio); border-radius: 50%; pointer-events: none; }
+#invito { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; text-align: center; padding: 16px; color: var(--velato); }
+#stato { font-size: 13px; color: var(--velato); margin: 8px 2px 0; }
+#frase { font-size: 20px; line-height: 1.35; margin: 0; }
+.avviso { color: var(--allarme); font-size: 14px; margin: 8px 0 0; }
+.candidato { margin-top: 10px; border-top: 1px solid var(--riga); padding-top: 10px; }
+.candidato h3 { margin: 0; font-size: 18px; }
+.candidato p { margin: 2px 0 8px; color: var(--velato); font-size: 14px; }
+.candidato button { padding: 6px 12px; min-height: 38px; font-size: 14px; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 10px 0 0; font-size: 14px; }
+dt { color: var(--velato); } dd { margin: 0; }
+#mappa, #profilo { display: block; width: 100%; border-radius: 10px; }
+label { display: block; font-size: 13px; color: var(--velato); margin-bottom: 4px; }
+select, input[type=text], input[type=number] { width: 100%; background: var(--vuoto); border: 1px solid var(--riga); border-radius: 10px; padding: 9px 10px; min-height: 44px; font-size: 16px; }
+input[type=range] { width: 100%; accent-color: var(--oro); }
+.due { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+small { color: var(--velato); font-size: 12px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><p>J.A.R.V.I.S.</p><h1>Che posto è quello?</h1></header>
+
+<div class="fila pari" id="modi">
+  <button data-modo="mirino" aria-pressed="true">Mirino</button>
+  <button data-modo="foto" aria-pressed="false">Da una foto</button>
+  <button data-modo="mano" aria-pressed="false">A mano</button>
+</div>
+
+<div id="palco">
+  <video id="video" playsinline muted autoplay hidden></video>
+  <canvas id="scatto" hidden></canvas>
+  <div id="mirino" hidden></div>
+  <div id="tocco" hidden></div>
+  <div id="invito"></div>
+</div>
+<input type="file" id="file" accept="image/*" hidden>
+<div class="fila pari" style="margin-top:8px" id="comandi">
+  <button class="forte" id="azione">Accendi il mirino</button>
+</div>
+<p id="stato" role="status">Carico la mappa…</p>
+
+<section class="fila pari" id="cose" aria-label="Che cosa sto indicando">
+  <button data-cosa="tutto" aria-pressed="true">Tutto</button>
+  <button data-cosa="paese" aria-pressed="false">Un paese</button>
+  <button data-cosa="chiesa" aria-pressed="false">Una chiesa</button>
+</section>
+
+<section class="scheda" id="risposta" hidden aria-live="polite">
+  <p id="frase"></p>
+  <div id="avvisi"></div>
+  <div class="fila" style="margin-top:8px"><button id="ascolta" hidden>Ascolta</button><button id="azzera" hidden>Togli la taratura</button></div>
+  <div id="candidati"></div>
+  <p id="nascosti" style="color:var(--velato);font-size:14px"></p>
+</section>
+
+<section class="scheda" id="pannelloMappa" hidden>
+  <h2>Mappa</h2>
+  <canvas id="mappa" width="1000" height="1000"></canvas>
+  <h2 style="margin-top:12px">Linea di vista</h2>
+  <canvas id="profilo" width="1000" height="320"></canvas>
+  <p><a id="apriMappe" target="_blank" rel="noopener">Apri in Mappe</a></p>
+</section>
+
+<section class="scheda" id="scheda" hidden></section>
+
+<section class="scheda" id="dove">
+  <h2>Dove sono e dove guardo</h2>
+  <label for="luogo">Sono a</label>
+  <select id="luogo"><option value="">scelga un paese…</option></select>
+  <div class="due">
+    <div><label for="coord">oppure coordinate (lat, lon)</label><input type="text" id="coord" inputmode="text" placeholder="42.4346, 13.9832"></div>
+    <div><label for="gradi">Direzione (gradi)</label><input type="number" id="gradi" min="0" max="359" inputmode="numeric" placeholder="0-359"></div>
+  </div>
+  <input type="range" id="cursore" min="0" max="359" value="0" aria-label="Direzione">
+  <div class="due">
+    <div><label for="errore">Quanto è buona la direzione</label>
+      <select id="errore"><option value="3">buona (±3°)</option><option value="8" selected>discreta (±8°)</option><option value="35">scarsa: non mi fido</option></select></div>
+    <div><label for="nord">La bussola segna</label>
+      <select id="nord"><option value="vero">nord vero</option><option value="magnetico">nord magnetico</option></select></div>
+  </div>
+  <div class="fila pari" style="margin-top:10px"><button id="chiedi" class="forte">Che posto è?</button><button id="gps">Usa il GPS</button></div>
+  <p style="margin:12px 0 6px"><small>Tre prove pronte:</small></p>
+  <div class="fila pari" id="prove">
+    <button data-prova="1">Un borgo</button><button data-prova="2">Due allineati</button><button data-prova="3">Bussola scarsa</button>
+  </div>
+</section>
+
+<p><small>Foto e posizione restano in questa pagina: non vengono inviate né salvate. Nomi e coordinate © OpenStreetMap (ODbL), tramite Overture Maps; quote da Terrain Tiles (AWS Open Data). La linea di vista non considera alberi, case e foschia.</small></p>
+
+<script src="motore.js"></script>
+<script src="pagina.js"></script>
+</body>
+</html>
