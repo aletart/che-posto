@@ -282,7 +282,8 @@
     if (mio !== giroDomande) return;
     if (!r) {
       $("risposta").hidden = true;
-      return stato("Non riesco a scaricare la mappa di qui: manca la rete o il servizio è occupato. Riprovi fra poco. (Dentro l'app Claude funzionano solo le tre zone incluse: usi il mirino online.)");
+      return stato("Non riesco a scaricare la mappa di qui: manca la rete o il servizio è occupato. Riprovi fra poco." +
+        (window.claude ? " Dentro l'app Claude valgono solo le tre zone incluse: apra il mirino online." : ""));
     }
     ultima = { oss, r };
     disegnaRisposta();
