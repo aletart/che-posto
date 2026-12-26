@@ -1,0 +1,16 @@
+{"comuni":[["Kistormás","Szekszárdi járás"],["Kölesd","Szekszárdi járás"],["Varsád","Tamási járás"],["Udvari","Tamási járás"],["Sárszentlőrinc","Paksi járás"],["Nagyszékely","Tamási járás"],["Kisszékely","Tamási járás"],["Pálfa","Paksi járás"],["Igar","Sárbogárdi járás"],["Simontornya","Tamási járás"],["Sáregres","Sárbogárdi járás"],["Sárszentágota","Sárbogárdi járás"]],"punti":[
+["Kistormás","paese",46.50002,18.5658,0,"n198883989","Q738021",273],
+["Kölesd","paese",46.5084,18.58713,1,"n198882490","Q1072308",1306],
+["Varsád","paese",46.52475,18.51967,2,"n173250497","Q1071588",324],
+["Borjád","frazione",46.55899,18.59081,1,"n198869326"],
+["Udvari","paese",46.59453,18.51083,3,"n197784105","Q1184320",261],
+["Úzd","frazione",46.60373,18.59418,4,"n198865771"],
+["Nagyszékely","paese",46.64739,18.528,5,"n197347356","Q939006",367],
+["Kisszékely","paese",46.67942,18.539,6,"n178752252","Q1071240",293],
+["Felsőrácegres","frazione",46.68449,18.59661,7,"n278971683","Q999405"],
+["Vámpuszta","frazione",46.75634,18.50219,8,"n309591921"],
+["Simontornya","cittadina",46.75697,18.54351,9,"n163748213","Q911674",3566],
+["Igar","paese",46.77598,18.51454,8,"n540605564","Q1072268",750],
+["Sáregres","paese",46.78135,18.597,10,"n315071687","Q652107",677],
+["Felsőkörtvélyes","frazione",46.94032,18.59511,11,"n276167845"],
+["Sárszentágota","paese",46.9706,18.56656,11,"n276167371","Q1073401",1308]]}

@@ -98,7 +98,7 @@ small { color: var(--velato); font-size: 12px; }
 <section class="scheda" id="dove">
   <h2>Dove sono e dove guardo</h2>
   <label for="luogo">Sono a</label>
-  <select id="luogo"><option value="">scelga un paese…</option></select>
+  <select id="luogo"><option value="">la mia posizione, o un paese delle zone incluse…</option></select>
   <div class="due">
     <div><label for="coord">oppure coordinate (lat, lon)</label><input type="text" id="coord" inputmode="text" placeholder="42.4346, 13.9832"></div>
     <div><label for="gradi">Direzione (gradi)</label><input type="number" id="gradi" min="0" max="359" inputmode="numeric" placeholder="0-359"></div>
@@ -117,9 +117,11 @@ small { color: var(--velato); font-size: 12px; }
   </div>
 </section>
 
-<p><small>Foto e posizione restano in questa pagina: non vengono inviate né salvate. Nomi e coordinate © OpenStreetMap (ODbL), tramite Overture Maps; quote da Terrain Tiles (AWS Open Data). La linea di vista non considera alberi, case e foschia.</small></p>
+<p><small>La foto resta sul telefono e niente viene salvato. Per la mappa partono solo richieste di riquadri larghi attorno a Lei, mai il punto esatto: nomi e chiese d'Italia da questa pagina, fuori d'Italia da un server di OpenStreetMap (Overpass), il rilievo da AWS. Nomi e coordinate © OpenStreetMap (ODbL), in parte tramite Overture Maps; quote da Terrain Tiles (AWS Open Data). La linea di vista non considera alberi, case e foschia.</small></p>
 
 <script src="motore.js"></script>
+<script src="declinazione.js"></script>
+<script src="vivo.js"></script>
 <script src="pagina.js"></script>
 </body>
 </html>

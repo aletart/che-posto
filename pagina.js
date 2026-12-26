@@ -26,6 +26,8 @@
   let taratura = 0;
   let ultima = null; // {oss, r}
   let simulato = false; // i campi contengono i dati di una prova
+  let giroDomande = 0;  // conta solo la risposta all'ultima domanda
+  const pronte = new Set(); // celle di cui la mappa dal vivo è già arrivata
 
   const stato = (t) => { $("stato").textContent = t; };
 
@@ -68,13 +70,22 @@
   }
 
   function aggiornaStato() {
-    const d = direzioneOra(), z = gps && CP.zonaDi(zone, gps);
-    const vera = d && CP.giro(d.azimut + (z ? z.declinazione : 0) + taratura);
+    const d = direzioneOra();
+    const vera = d && CP.giro(d.azimut + (gps ? CPV.declinazione(gps.lat, gps.lon) : 0) + taratura);
     stato([
       gps ? `Posizione ±${Math.round(gps.accPos)} m` : "Posizione: in attesa",
       d ? `guarda ${Math.round(vera)}° (${CP.verso(vera)})${d.errore >= 0 ? ` ±${Math.round(d.errore)}°` : ""}` : "bussola: nessun dato",
-      z ? z.nome : gps ? "fuori dalle zone coperte" : null,
+      gps ? (pronte.has(CPV.chiave(gps)) ? "mappa di qui pronta" : "scarico la mappa di qui…") : null,
     ].filter(Boolean).join(" · "));
+  }
+
+  // la mappa si scarica appena si sa dove si è, senza aspettare la domanda
+  function anticipa(pos) {
+    if (!pos || pronte.has(CPV.chiave(pos))) return;
+    CPV.carica(pos).then(() => {
+      pronte.add(CPV.chiave(pos));
+      if (!scatto && modo === "mirino" && flusso) aggiornaStato();
+    }).catch(() => {});
   }
 
   function ascoltaPosizione() {
@@ -87,8 +98,11 @@
       const c = p.coords;
       gps = { lat: c.latitude, lon: c.longitude, accPos: c.accuracy, velocita: c.speed || 0,
         quota: c.altitudeAccuracy != null && c.altitudeAccuracy < 15 ? c.altitude : null };
-      $("coord").value = `${gps.lat.toFixed(5)}, ${gps.lon.toFixed(5)}`;
-      $("luogo").value = "";
+      if (!simulato) { // una prova in corso non va sovrascritta
+        $("coord").value = `${gps.lat.toFixed(5)}, ${gps.lon.toFixed(5)}`;
+        $("luogo").value = "";
+      }
+      anticipa(gps);
       if (!scatto && modo === "mirino") aggiornaStato();
     }, () => { vigile = null; stato("GPS non concesso qui: scelga il paese in basso."); },
     { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
@@ -155,10 +169,9 @@
     spegni();
     mostra({ tela: true, mirino: true });
     $("azione").textContent = "Nuovo scatto";
-    const z = gps && CP.zonaDi(zone, gps);
     scatto = {
       oss: gps && { ...gps },
-      direzione: d && CP.giro(d.azimut + (z ? z.declinazione : 0)),
+      direzione: d && CP.giro(d.azimut + (gps ? CPV.declinazione(gps.lat, gps.lon) : 0)),
       errore: d ? d.errore : null,
       // campo del video non dichiarato dal telefono: 68° sul lato lungo, stima
       focale: Math.max(c.width, c.height) / 2 / Math.tan((34 * Math.PI) / 180),
@@ -185,9 +198,10 @@
     taratura = 0;
 
     const pos = dati.lat != null ? { lat: dati.lat, lon: dati.lon, accPos: dati.accPos, velocita: dati.velocita } : null;
-    const z = pos && CP.zonaDi(zone, pos);
     let dir = dati.direzione;
-    if (dir != null && dati.nord === "magnetico" && z) dir = CP.giro(dir + z.declinazione);
+    if (dir != null && dati.nord === "magnetico" && pos) dir = CP.giro(dir + CPV.declinazione(pos.lat, pos.lon));
+    simulato = false;
+    anticipa(pos);
     scatto = {
       oss: pos, direzione: dir == null ? null : dir,
       errore: dir == null ? null : 6, // la foto non dichiara la precisione: stima prudente
@@ -234,23 +248,45 @@
       return { ...pos, direzione: CP.giro(scatto.direzione + taratura + scatto.offset), errore, cosa };
     }
     if ($("gradi").value === "") return null;
-    const z = CP.zonaDi(zone, pos);
     let direzione = Number($("gradi").value);
-    if ($("nord").value === "magnetico" && z) direzione += z.declinazione;
+    if ($("nord").value === "magnetico") direzione += CPV.declinazione(pos.lat, pos.lon);
     if (scatto) direzione += scatto.offset;
     return { ...pos, direzione: CP.giro(direzione), errore: Number($("errore").value), cosa };
   }
 
-  function calcola() {
-    const oss = osservazione();
+  // mappa dal vivo; se non arriva, le tre zone incluse nella pagina
+  async function rispondi(oss) {
+    if (simulato) return CP.cerca(zone, oss); // le prove usano sempre gli stessi dati
+    try {
+      const z = await CPV.carica(oss);
+      pronte.add(CPV.chiave(oss));
+      return await CPV.cerca(z, oss);
+    } catch (e) {
+      const r = CP.cerca(zone, oss);
+      if (r.esito === "fuori-zona") return null;
+      r.avvisi.push("La mappa dal vivo non risponde: uso quella inclusa nella pagina.");
+      return r;
+    }
+  }
+
+  async function calcola() {
+    const oss = osservazione(), mio = ++giroDomande;
     if (!oss) {
       stato(scatto ? "Per questo scatto mancano posizione o direzione: le compili in basso e tocchi «Che posto è?»."
         : "Mi servono il punto in cui si trova e la direzione.");
       return;
     }
-    const r = CP.cerca(zone, oss);
+    const attesa = setTimeout(() => stato("Cerco borghi e chiese in quella direzione…"), 300);
+    const r = await rispondi(oss);
+    clearTimeout(attesa);
+    if (mio !== giroDomande) return;
+    if (!r) {
+      $("risposta").hidden = true;
+      return stato("Non riesco a scaricare la mappa di qui: manca la rete o il servizio è occupato. Riprovi fra poco. (Dentro l'app Claude funzionano solo le tre zone incluse: usi il mirino online.)");
+    }
     ultima = { oss, r };
     disegnaRisposta();
+    stato(`${r.zona.id === "vivo" ? "Mappa: " : "Zona: "}${r.zona.nome}.${scatto ? " Tocchi un altro punto della foto per chiedere di quello." : ""}`);
   }
 
   function disegnaRisposta() {
@@ -278,11 +314,11 @@
     $("ascolta").hidden = !window.speechSynthesis;
   }
 
-  function tara(c) {
+  async function tara(c) {
     const t = CP.scarto(c.rilevamento, CP.giro(scatto.direzione + scatto.offset));
     if (Math.abs(t) > 30) return stato("Lo scarto supera 30°: con questa bussola non mi fido a tarare.");
     taratura = t;
-    calcola();
+    await calcola();
     stato(`Bussola tarata su ${c.n}: correzione ${t > 0 ? "+" : ""}${t.toFixed(1)}°. Vale finché tiene aperta la pagina.`);
   }
 
@@ -293,7 +329,8 @@
     riga("Tipo", c.t);
     riga("Comune", c.comune);
     riga("Provincia", c.provincia);
-    riga("Quota", `circa ${c.q} m (dal modello del terreno)`);
+    riga("Quota", c.q != null && `circa ${c.q} m (dal modello del terreno)`);
+    riga("Vicino a", !c.comune && c.vicino);
     riga("Coordinate", `${c.lat}, ${c.lon}`);
     riga("Abitanti", c.ab && `${c.ab} (dato OpenStreetMap, anno non indicato)`);
     riga("Chiese mappate", c.chiese.length && c.chiese.join(", "));
@@ -302,14 +339,19 @@
     const fonti = el("p");
     fonti.append("Fonte: ", link("scheda OpenStreetMap", `https://www.openstreetmap.org/${tipo}/${c.f.slice(1)}`));
     if (/^Q\d+$/.test(c.wd || "")) fonti.append(" · ", link("Wikidata", `https://www.wikidata.org/wiki/${c.wd}`));
-    fonti.append(" · ", link("cerca su Wikipedia", `https://it.wikipedia.org/w/index.php?search=${encodeURIComponent(`${c.n} ${c.comune}`)}`));
+    fonti.append(" · ", link("cerca su Wikipedia", `https://it.wikipedia.org/w/index.php?search=${encodeURIComponent(`${c.n} ${c.comune || c.vicino || ""}`.trim())}`));
     box.replaceChildren(el("h2", CP.nome(c)), dl, el("p", "Origine e dedicazione non sono in questi dati, e non le invento.", { className: "avviso" }), fonti);
     box.hidden = false;
+    if (!c.comune) CPV.comune(c).then((a) => {
+      Object.assign(c, a);
+      riga("Comune", a.comune);
+      riga("Provincia", a.provincia);
+    }).catch(() => {});
     box.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   /* ---------- mappa e profilo, disegnati dal modello del terreno ---------- */
-  function apriMappa(scelto) {
+  async function apriMappa(scelto) {
     const { oss, r } = ultima;
     $("pannelloMappa").hidden = false;
     $("apriMappe").href = `https://maps.apple.com/?ll=${scelto.lat},${scelto.lon}&q=${encodeURIComponent(scelto.n)}`;
@@ -323,6 +365,12 @@
     const centro = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2];
     const c = $("mappa"), g = c.getContext("2d"), L = c.width;
     const schermo = ([x, y]) => [L / 2 + ((x - centro[0]) / lato) * L, L / 2 - ((y - centro[1]) / lato) * L];
+
+    if (z.assicuraRiquadro) {
+      const mezzo = lato / 2;
+      await z.assicuraRiquadro(oss.lon + (centro[0] - mezzo) / kmLon, oss.lat + (centro[1] - mezzo) / kmLat,
+        oss.lon + (centro[0] + mezzo) / kmLon, oss.lat + (centro[1] + mezzo) / kmLat);
+    }
 
     // rilievo ombreggiato
     const N = 200, quote = new Float32Array(N * N);
@@ -418,10 +466,10 @@
 
   function scegliLuogo() {
     const v = $("luogo").value;
-    if (v) { $("coord").value = v; scatto && (scatto.oss = posizioneScritta()); }
+    if (v) { $("coord").value = v; simulato = false; scatto && (scatto.oss = posizioneScritta()); anticipa(posizioneScritta()); }
   }
 
-  function prova(n) {
+  async function prova(n) {
     const p = PROVE[n];
     cambiaModo("mano");
     const punto = zone.find((z) => z.id === "pescarese").punti.find((x) => x.n === p.a && x.t !== "chiesa");
@@ -431,7 +479,7 @@
     scriviGradi(p.gradi);
     $("errore").value = p.errore;
     $("nord").value = "vero";
-    calcola();
+    await calcola();
     stato(`Prova ${n}: osservatore a ${p.a}, direzione ${p.gradi}°. Dati veri, posizione simulata.`);
     $("risposta").scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -453,14 +501,14 @@
   $("file").onchange = () => { if ($("file").files[0]) apriFoto($("file").files[0]); $("file").value = ""; };
   $("scatto").onclick = toccaScatto;
   $("luogo").onchange = scegliLuogo;
-  $("coord").onchange = () => { $("luogo").value = ""; if (scatto) scatto.oss = posizioneScritta(); };
+  $("coord").onchange = () => { $("luogo").value = ""; simulato = false; if (scatto) scatto.oss = posizioneScritta(); anticipa(posizioneScritta()); };
   $("cursore").oninput = () => { $("gradi").value = $("cursore").value; };
   $("gradi").onchange = () => { $("cursore").value = $("gradi").value; };
-  $("chiedi").onclick = () => {
-    calcola();
+  $("chiedi").onclick = async () => {
+    await calcola();
     if (!$("risposta").hidden) $("risposta").scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  $("gps").onclick = () => { gps = null; if (vigile != null) navigator.geolocation.clearWatch(vigile); vigile = null; if (scatto) scatto.oss = null; ascoltaPosizione(); };
+  $("gps").onclick = () => { simulato = false; gps = null; if (vigile != null) navigator.geolocation.clearWatch(vigile); vigile = null; if (scatto) scatto.oss = null; ascoltaPosizione(); };
   $("prove").onclick = (e) => e.target.dataset.prova && prova(e.target.dataset.prova);
   $("azzera").onclick = () => { taratura = 0; calcola(); };
   $("ascolta").onclick = () => {

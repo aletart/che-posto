@@ -176,12 +176,12 @@ const CP = (() => {
       else { esito = "probabile"; candidati = [primo]; }
     }
     return { esito, zona, candidati, altri: visti.filter((c) => !candidati.includes(c)).slice(0, 3),
-      nascosti, avvisi, errore };
+      nascosti, avvisi, errore, settore: tutti };
   }
 
   /* ---------- parole ---------- */
   const km = (m) => (m < 950 ? `${Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(m < 9950 ? 1 : 0).replace(".", ",")} km`);
-  const nome = (c) => c.n + (c.t === "chiesa" && c.comune ? ` (comune di ${c.comune})` : "");
+  const nome = (c) => c.n + (c.t !== "chiesa" ? "" : c.comune ? ` (comune di ${c.comune})` : c.vicino ? ` (vicino a ${c.vicino})` : "");
   const PUNTI = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
   const verso = (g) => PUNTI[Math.round(giro(g) / 45) % 8];
 
